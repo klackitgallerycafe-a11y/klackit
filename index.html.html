@@ -1,0 +1,121 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>كلاكيت — المالية</title>
+<link href="https://fonts.googleapis.com/css2?family=El+Messiri:wght@600;700&family=Tajawal:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--w:#5a1220;--bg:#f3e9d8;--c:#fffcf5;--ink:#231815;--br:#b8862f;--g:#2f6b4a;--r:#a8322a;--l:#e2d2b4}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Tajawal,Tahoma,sans-serif}
+header{background:var(--w);color:#fff;padding:12px 16px 0;position:sticky;top:0;z-index:2;border-bottom:4px solid var(--br)}
+h1,h2,.big{font-family:'El Messiri',Tahoma,serif}h1{margin:0;font-size:22px;display:flex;justify-content:space-between;align-items:center;gap:8px}h2{font-size:19px;margin:0 0 8px}
+nav{display:flex;gap:4px;overflow-x:auto;margin-top:8px}nav button{background:none;border:0;color:#e9cfc4;padding:8px 14px;border-radius:10px 10px 0 0;white-space:nowrap}nav .on{background:var(--bg);color:var(--w);font-weight:700}
+main{max-width:900px;margin:auto;padding:14px}button,input,select{font:inherit;cursor:pointer}
+input,select{border:1.5px solid var(--l);border-radius:10px;padding:9px;background:#fff;width:100%;min-width:0}
+.b{background:var(--w);color:#fff;border:0;border-radius:10px;padding:10px 16px;font-weight:700}.s{padding:5px 12px;font-size:14px}
+.card{background:var(--c);border:1px solid var(--l);border-radius:14px;padding:14px;margin-bottom:12px;overflow-x:auto}
+.ticket{background:var(--w);color:#fff;border-radius:16px;padding:20px;margin-bottom:12px;text-align:center;border-block:6px dotted var(--bg)}
+.big{font-size:46px;color:#f0cd85;direction:ltr}.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;align-items:end;margin-bottom:8px}
+.st{background:var(--c);border:1px solid var(--l);border-radius:12px;padding:10px}.st b{display:block;font-size:22px}
+table{width:100%;border-collapse:collapse}td,th{text-align:right;padding:7px 5px;border-bottom:1px dashed var(--l)}
+.in{color:var(--g)}.out{color:var(--r)}.tip{border-inline-start:5px solid var(--br)}.tip.bad{border-color:var(--r)}.tip.good{border-color:var(--g)}
+small{color:#7a6a5f}.bar{height:8px;background:var(--br);border-radius:4px}
+@media print{header,.np{display:none}}
+</style></head><body>
+<header><h1><span>🎬 كلاكيت — المالية</span><button class="b s" id="sync" style="background:var(--br)">تحديث</button></h1><div id="msg" style="font-size:13px;color:#e9cfc4"></div><nav id="nav"></nav></header>
+<main id="app"></main>
+<script>
+'use strict';
+const K='klackit-finance-v1',TABS={home:'الخزنة',sales:'المبيعات اليومية',rep:'التقارير',ai:'التحليلات',set:'الإعدادات'},CATS=['خامات','مرتبات','إيجار','كهرباء ومياه وغاز','صيانة','تسويق','أخرى'];
+let S={url:'',key:'',start:'',open:'',cashExp:true,days:{},moves:[],last:''},tab='set',busy=false,from='',to='';
+try{Object.assign(S,JSON.parse(localStorage.getItem(K)||'{}'))}catch(e){}
+const $=q=>document.querySelector(q),save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){alert('تعذر الحفظ على الجهاز')}};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const m=n=>(Math.round(n*100)/100).toLocaleString('en-US');
+const ymd=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10),add=(d,k)=>{const x=new Date(d+'T12:00:00');x.setDate(x.getDate()+k);return ymd(x)},now=()=>ymd(new Date());
+const dow=d=>new Date(d+'T12:00:00').toLocaleDateString('ar-EG',{weekday:'long'});
+const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
+async function get(p){const u=S.url+'?'+new URLSearchParams({...p,key:S.key});const c=new AbortController();setTimeout(()=>c.abort(),60000);
+ const r=await(await fetch(u,{signal:c.signal})).json();if(r.ok===false||r.error)throw Error(r.error||'خطأ');return r}
+async function sync(full){
+ if(busy)return;if(!S.url||!S.key||!S.start){$('#msg').textContent='أكمل الإعدادات أولًا';return}
+ busy=true;$('#msg').textContent='جاري سحب الفواتير…';
+ try{
+  let a=S.start;if(!full&&S.last){const x=add(S.last<now()?S.last:now(),-7);if(x>a)a=x}
+  const end=add(now(),1),got={},void_={},sh={},first=a;
+  while(a<=end){let b=add(a,30);if(b>end)b=end;
+   for(const x of (await get({action:'bills',from:a,to:b})).bills||[]){if(!x||!x.date)continue;
+    if(x.type==='void')void_[x.bill_id]=1;else if(x.type==='shift')sh[x.id]=x;else if(x.lines)got[x.id]=x}
+   a=add(b,1)}
+  const D={},day=d=>D[d]||(D[d]={n:0,total:0,disc:0,vd:0,items:{},hours:{},exp:[]});
+  for(const x of Object.values(got)){const d=day(x.date);if(void_[x.id]){d.vd++;continue}
+   d.n++;d.total+=+x.total||0;d.disc+=+x.discount||0;const h=new Date(x.closed_at).getHours();if(h>=0)d.hours[h]=(d.hours[h]||0)+(+x.total||0);
+   for(const l of x.lines){const i=d.items[l.name]||(d.items[l.name]=[0,0]);i[0]+=+l.qty||0;i[1]+=+(l.net??l.qty*l.price)||0}}
+  for(const x of Object.values(sh))for(const e of x.expenses||[])day(x.date).exp.push([+e.amount||0,e.reason||'']);
+  for(const d in S.days)if(d>=first||d<S.start)delete S.days[d];
+  Object.assign(S.days,D);S.last=now();save();$('#msg').textContent='آخر تحديث '+new Date().toLocaleTimeString('ar-EG');
+  if(!document.activeElement.matches('input,select'))render();
+ }catch(e){$('#msg').textContent='تعذر السحب: تأكد من النت والرابط وكلمة السر ('+e.message+')'}
+ busy=false}
+function ledger(){
+ const L=[];for(const [d,x] of Object.entries(S.days)){if(d<S.start)continue;
+  if(x.total)L.push({d,t:'sale',a:x.total,n:'مبيعات اليوم ('+x.n+' فاتورة)'});
+  if(S.cashExp)for(const e of x.exp)L.push({d,t:'exp',a:e[0],c:'مصروف درج الكاشير',n:e[1]})}
+ return L.concat(S.moves.filter(v=>v.d>=S.start)).sort((a,b)=>b.d.localeCompare(a.d))}
+const sign=v=>v.t==='sale'||v.t==='dep'?v.a:-v.a;
+function period(a,b){const ds=Object.entries(S.days).filter(([d,x])=>d>=a&&d<=b&&x.n),L=ledger().filter(v=>v.d>=a&&v.d<=b),E=L.filter(v=>v.t==='exp'),items={},hours={},cats={};
+ for(const [,x] of ds){for(const k in x.items){const i=items[k]||(items[k]=[0,0]);i[0]+=x.items[k][0];i[1]+=x.items[k][1]}for(const h in x.hours)hours[h]=(hours[h]||0)+x.hours[h]}
+ E.forEach(e=>cats[e.c]=(cats[e.c]||0)+e.a);
+ const sales=sum(ds,d=>d[1].total),n=sum(ds,d=>d[1].n),exp=sum(E,e=>e.a);
+ return{ds,sales,n,exp,net:sales-exp,avg:n?sales/n:0,disc:sum(ds,d=>d[1].disc),vd:sum(ds,d=>d[1].vd),items,hours,cats}}
+const stats=a=>'<div class="row">'+a.map(([t,v,c])=>`<div class="st"><small>${t}</small><b class="${c||''}">${v}</b></div>`).join('')+'</div>';
+const table=(h,r)=>r.length?`<table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${r.map(x=>`<tr>${x.map(c=>`<td>${c}</td>`).join('')}</tr>`).join('')}</table>`:'<small>لا توجد بيانات في هذه الفترة.</small>';
+const picker=()=>`<div class="row np"><label>من<input type="date" id="from" value="${from}"></label><label>إلى<input type="date" id="to" value="${to}"></label></div>`;
+function tips(p){
+ const T=[],t=(c,h,x)=>T.push(`<div class="card tip ${c}"><h2>${h}</h2>${x}</div>`);
+ if(p.ds.length<7)t('','البيانات لسه قليلة',`عندك ${p.ds.length} يوم بيع فقط. اعتبر النصايح مبدئية لحد ما تكمل أسبوعين.`);
+ if(!p.n)return T.join('');
+ const len=Math.round((new Date(to)-new Date(from))/864e5)+1,old=period(add(from,-len),add(from,-1));
+ if(old.ds.length){const a=p.sales/p.ds.length,b=old.sales/old.ds.length,c=(a/b-1)*100;
+  if(c<-5)t('bad',`متوسط اليوم نزل ${m(-c)}%`,'راجع: هل عدد الفواتير قل ولا متوسط الفاتورة؟ لو العدد قل، اعمل عرض لوقت محدد. لو المتوسط قل، درّب الفريق يقترح إضافة مع كل طلب.');
+  else if(c>5)t('good',`متوسط اليوم زاد ${m(c)}%`,'ثبّت اللي عملته الفترة دي، وتأكد إن المخزون والعمالة مكفيين.')}
+ const w={};p.ds.forEach(([d,x])=>{const k=dow(d);(w[k]=w[k]||[]).push(x.total)});
+ const W=Object.entries(w).map(([k,v])=>[k,sum(v,x=>x)/v.length]).sort((a,b)=>b[1]-a[1]);
+ if(W.length>3)t('',`أقوى يوم ${W[0][0]} وأضعف يوم ${W.at(-1)[0]}`,`اعمل ليلة مميزة يوم ${W.at(-1)[0]} (عرض فيلم، ماتش، كومبو)، وزوّد الفريق يوم ${W[0][0]}.`);
+ const H=Object.entries(p.hours).sort((a,b)=>b[1]-a[1]),hr=h=>(h%12||12)+(h<12?' ص':' م');
+ if(H.length>3)t('',`ساعة الذروة ${hr(+H[0][0])}`,`جهّز الخامات قبلها. وأهدى ساعة فيها بيع هي ${hr(+H.at(-1)[0])}: جرّب عرض "ساعة سعيدة" حواليها.`);
+ const I=Object.entries(p.items).sort((a,b)=>b[1][1]-a[1][1]);
+ if(I.length>5){t('good','أبطال المنيو',I.slice(0,3).map(x=>esc(x[0])).join('، ')+'. ممنوع يخلصوا، وحطهم في أول المنيو، واحسب تكلفة كل واحد منهم.');
+  t('','أصناف ضعيفة','الأقل مبيعًا من اللي اتباع: '+I.slice(-5).map(x=>esc(x[0])+' ('+x[1][0]+')').join('، ')+'. جرّب تغيير الاسم أو دمجه في كومبو، ولو فضل ضعيف شهر شيله.')}
+ t('',`متوسط الفاتورة ${m(p.avg)} ج.م`,`هدفك الجاي ${m(p.avg*1.1)}: اقترح حلو أو إضافة (شوت، صوص، حجم أكبر) مع كل طلب.`);
+ if(p.disc/(p.sales+p.disc)>.05)t('bad','الخصومات عالية',`${m(p.disc)} ج.م. حدد مين له صلاحية الخصم وبأي سبب.`);
+ if(p.vd/(p.n+p.vd)>.02)t('bad','إلغاء فواتير كتير',`${p.vd} فاتورة ملغاة. راجع سببها وكاشير كل واحدة.`);
+ if(!p.exp)t('bad','مفيش مصروفات مسجلة','من غيرها الصافي مش حقيقي. سجّل الخامات والمرتبات والإيجار.');
+ else for(const [c,max] of [['خامات',35],['مرتبات',30],['إيجار',15]]){const r=(p.cats[c]||0)/p.sales*100;if(r>max)t('bad',`${c} = ${m(r)}% من المبيعات`,`الحد الإرشادي للكافيهات حوالي ${max}%. ${c==='خامات'?'راجع المقادير والهالك وأسعار الموردين.':c==='مرتبات'?'وزّع الشيفتات حسب ساعات الذروة.':'ركّز على زيادة المبيعات في الساعات الهادية.'} (لو الفترة قصيرة أو الدفعة بتغطي شهور، النسبة هتبان أعلى من الحقيقة.)`)}
+ if(p.net<0)t('bad','المصروفات أكبر من المبيعات',`الفرق ${m(-p.net)} ج.م. أجّل أي شراء غير ضروري.`);
+ return T.join('')}
+const V={
+home(){const L=ledger(),bal=(+S.open||0)+sum(L,sign),td=S.days[now()]||{total:0,n:0};
+ return `<div class="ticket">رصيد الخزنة الآن<div class="big">${m(bal)}</div>جنيه مصري</div>${stats([['رصيد البداية',m(+S.open||0)],['مبيعات اليوم',m(td.total),'in'],['فواتير اليوم',td.n]])}
+ <div class="card"><h2>حركة جديدة</h2><div class="row"><select id="mt"><option value="exp">مصروف</option><option value="dep">إيداع في الخزنة</option><option value="wd">سحب من الخزنة</option></select><select id="mc">${CATS.map(c=>`<option>${c}</option>`).join('')}</select><input id="ma" type="number" min="0" step="0.01" placeholder="المبلغ"><input id="md" type="date" value="${now()}"><input id="mn" placeholder="البيان"><button class="b" id="madd">تسجيل</button></div><small>التصنيف يخص المصروف فقط.</small></div>
+ <div class="card"><h2>حركة الخزنة</h2>${table(['التاريخ','البيان','المبلغ',''],L.slice(0,150).map(v=>[v.d,esc((v.c?v.c+': ':v.t==='dep'?'إيداع: ':v.t==='wd'?'سحب: ':'')+v.n),`<b class="${sign(v)>0?'in':'out'}">${sign(v)>0?'+':'−'}${m(v.a)}</b>`,v.id?`<button class="b s" data-del="${v.id}">حذف</button>`:'']))}</div>`},
+sales(){const p=period(from,to);return picker()+'<div class="card">'+table(['اليوم','فواتير','المبيعات','خصم'],p.ds.sort().reverse().map(([d,x])=>[dow(d)+' '+d,x.n,m(x.total),m(x.disc)]))+'</div>'},
+rep(){const p=period(from,to),I=Object.entries(p.items).sort((a,b)=>b[1][1]-a[1][1]);
+ return picker()+stats([['المبيعات',m(p.sales),'in'],['المصروفات',m(p.exp),'out'],['الصافي',m(p.net),p.net<0?'out':'in'],['عدد الفواتير',p.n],['متوسط الفاتورة',m(p.avg)],['متوسط اليوم',m(p.ds.length?p.sales/p.ds.length:0)]])+
+ `<div class="card"><h2>المصروفات حسب التصنيف</h2>${table(['التصنيف','المبلغ'],Object.entries(p.cats).map(([k,v])=>[esc(k),m(v)]))}</div><div class="card"><h2>الأصناف</h2>${table(['الصنف','الكمية','القيمة',''],I.map(([k,v])=>[esc(k),v[0],m(v[1]),`<div class="bar" style="width:${Math.max(3,v[1]/I[0][1][1]*90)}px"></div>`]))}</div><button class="b np" id="print">طباعة التقرير</button>`},
+ai(){return picker()+tips(period(from,to))},
+set(){return `<div class="card"><h2>الربط والبداية</h2><label>رابط الـ Web App<input id="url" dir="ltr" value="${esc(S.url)}"></label><label>كلمة السر<input id="key" type="password" value="${esc(S.key)}"></label><label>اسحب من الكاشير من يوم<input id="start" type="date" value="${S.start}"></label><label>رصيد الخزنة في بداية هذا اليوم (يدوي)<input id="open" type="number" value="${esc(S.open)}"></label><label><input type="checkbox" id="cx" style="width:auto" ${S.cashExp?'checked':''}> احسب مصروفات درج الكاشير (بعد قفل الشيفت)</label><p><button class="b" id="ok">حفظ وسحب الفواتير</button></p></div>
+ <div class="card"><h2>نسخة احتياطية</h2><small>الحركات اليدوية محفوظة على هذا الجهاز فقط، فنزّل نسخة كل فترة.</small><p><button class="b" id="bk">تنزيل نسخة</button></p><label>استرجاع نسخة<input type="file" id="rs" accept=".json"></label></div>`}};
+function render(){$('#nav').innerHTML=Object.entries(TABS).map(([k,v])=>`<button data-tab="${k}" class="${k===tab?'on':''}">${v}</button>`).join('');$('#app').innerHTML=V[tab]()}
+document.addEventListener('click',e=>{const t=e.target,id=t.id;
+ if(t.dataset.tab){tab=t.dataset.tab;render()}
+ else if(t.dataset.del){if(confirm('حذف الحركة؟')){S.moves=S.moves.filter(v=>v.id!==t.dataset.del);save();render()}}
+ else if(id==='sync')sync(true);
+ else if(id==='print')print();
+ else if(id==='madd'){const a=+$('#ma').value,d=$('#md').value,ty=$('#mt').value;if(!(a>0)||!d)return alert('اكتب المبلغ والتاريخ');if(!S.start||d<S.start)return alert('التاريخ قبل يوم البداية. راجع الإعدادات.');
+  S.moves.push({id:String(Date.now()),d,t:ty,a,c:ty==='exp'?$('#mc').value:'',n:$('#mn').value.trim()});save();render()}
+ else if(id==='ok'){const u=$('#url').value.trim();if(!/^https:\/\/script\.google\.com\/.+\/exec\/?$/.test(u))return alert('الرابط لازم ينتهي بـ /exec');if(!$('#start').value||$('#open').value==='')return alert('حدد يوم البداية ورصيد الخزنة');
+  Object.assign(S,{url:u,key:$('#key').value.trim(),start:$('#start').value,open:$('#open').value,cashExp:$('#cx').checked,last:''});from=S.start>from?S.start:from;save();tab='home';render();sync(true)}
+ else if(id==='bk'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({...S,key:''})],{type:'application/json'}));a.download='klackit-finance-'+now()+'.json';a.click()}});
+document.addEventListener('change',async e=>{const t=e.target;
+ if(t.id==='from'||t.id==='to'){if(t.value){t.id==='from'?from=t.value:to=t.value;render()}}
+ else if(t.id==='rs'&&t.files[0]){try{const v=JSON.parse(await t.files[0].text());if(!Array.isArray(v.moves))throw 0;if(confirm('استبدال البيانات الحالية؟')){Object.assign(S,v,{key:S.key});save();render()}}catch(x){alert('الملف غير صالح')}}});
+to=now();from=to.slice(0,8)+'01';if(S.start)tab='home';render();sync();
+setInterval(sync,60000);window.addEventListener('online',()=>sync());
+</script></body></html>
